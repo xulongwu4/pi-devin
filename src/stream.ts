@@ -358,7 +358,8 @@ function decodeUsage(buf: Buffer): CloudChatEvent | null {
     kind: "usage",
     promptTokens,
     completionTokens,
-    totalTokens: (promptTokens ?? 0) + (completionTokens ?? 0),
+    // input_tokens is the uncached part of the prompt. Pi reads the context size from this total.
+    totalTokens: (promptTokens ?? 0) + (completionTokens ?? 0) + (cachedInputTokens ?? 0) + (cacheCreationInputTokens ?? 0),
     cachedInputTokens,
     cacheCreationInputTokens,
   };
@@ -700,7 +701,8 @@ export function streamDevin(
           output.usage.output = event.completionTokens ?? 0;
           output.usage.cacheRead = event.cachedInputTokens ?? 0;
           output.usage.cacheWrite = event.cacheCreationInputTokens ?? 0;
-          output.usage.totalTokens = event.totalTokens ?? output.usage.input + output.usage.output;
+          output.usage.totalTokens =
+            event.totalTokens ?? output.usage.input + output.usage.output + output.usage.cacheRead + output.usage.cacheWrite;
           calculateCost(model, output.usage);
         }
       }

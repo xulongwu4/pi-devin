@@ -4,7 +4,7 @@ import { gunzipSync } from "node:zlib";
 import { normalizeContext } from "@earendil-works/pi-ai";
 import { normalizeSchema, streamDevin } from "../.test-dist/src/stream.js";
 import { clearCachedUserJwt } from "../.test-dist/src/jwt.js";
-import { encodeMessage, encodeString, encodeVarintField, frameConnectStream, iterFields } from "../.test-dist/src/wire.js";
+import { encodeFixed32Field, encodeMessage, encodeString, encodeVarintField, frameConnectStream, iterFields } from "../.test-dist/src/wire.js";
 
 const model = {
   id: "test-model", api: "devin-local", provider: "devin", baseUrl: "https://devin.test",
@@ -202,6 +202,24 @@ test("inference still works without hooks", async (t) => {
   const result = await streamDevin(model, context(), { apiKey: "secret-key" }).result();
   assert.equal(result.stopReason, "stop", result.errorMessage);
   assert.equal(result.content[0].text, "reply");
+});
+
+test("usage keeps cached input apart from input and counts it in totalTokens", async (t) => {
+  // Devin reports the uncached part of the prompt as input_tokens and the cached part on its own.
+  const metric = (name, value) => encodeMessage(2, Buffer.concat([
+    encodeString(5, name), encodeMessage(4, encodeFixed32Field(2, value)),
+  ]));
+  const usage = encodeMessage(28, Buffer.concat([
+    metric("input_tokens", 709), metric("output_tokens", 423), metric("cached_input_tokens", 20_160),
+  ]));
+  mockFetch(t, () => new Response(Buffer.concat([
+    frameConnectStream(encodeString(3, "reply")), frameConnectStream(usage), eos,
+  ])));
+  const result = await streamDevin(model, context(), { apiKey: "secret-key" }).result();
+  assert.equal(result.stopReason, "stop", result.errorMessage);
+  const { cost, ...tokens } = result.usage;
+  // Pi reads the context size of the request from totalTokens.
+  assert.deepEqual(tokens, { input: 709, output: 423, cacheRead: 20_160, cacheWrite: 0, totalTokens: 21_292 });
 });
 
 test("aborting mid-body resolves aborted without an unhandled rejection", async (t) => {
