@@ -37,7 +37,7 @@ function materializeModels(models: ProviderModelConfig[]): Model<typeof API_IDEN
 function createDevinProvider() {
   return createProvider({
     id: PROVIDER_ID,
-    name: "Devin Local",
+    name: "Devin",
     baseUrl: DEFAULT_BASE_URL,
     auth: {
       oauth: {
